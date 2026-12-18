@@ -21,7 +21,6 @@ interface Service {
   whoFor: string;
   includes: string[];
   timeline: string;
-  startingFrom: string;
   featured?: boolean;
 }
 
@@ -41,7 +40,6 @@ const services: Service[] = [
       "SEO & performance optimisation",
     ],
     timeline: "About 2 weeks",
-    startingFrom: "$200",
     featured: true,
   },
   {
@@ -58,7 +56,6 @@ const services: Service[] = [
       "Deployed & live within days",
     ],
     timeline: "About a week",
-    startingFrom: "$100",
   },
   {
     icon: FaTools,
@@ -74,7 +71,6 @@ const services: Service[] = [
       "Post-delivery support call",
     ],
     timeline: "About a week",
-    startingFrom: "$50",
   },
 ];
 
@@ -169,15 +165,7 @@ const Services = () => {
                 </span>
               </div>
 
-              {/* Pricing */}
-              <div className="mb-6">
-                <span className="text-xs text-lightGrey/50 uppercase tracking-widest">
-                  Starting from
-                </span>
-                <p className="text-3xl font-bold text-classicGold mt-1">
-                  {service.startingFrom}
-                </p>
-              </div>
+              
 
               {/* CTA */}
               <a href="#contact" className="block w-full">
