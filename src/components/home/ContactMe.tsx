@@ -7,62 +7,107 @@ import {
   FaWhatsapp,
   FaWhatsappSquare,
   FaEnvelope,
-  FaPaperPlane,
-  FaCode,
 } from "react-icons/fa";
 import { FaSquareXTwitter } from "react-icons/fa6";
+import { ArrowLeft, CheckCircle2, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import SectionHeading from "../shared/SectionHeading";
-import { z } from "zod";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { cn } from "@/lib/utils";
+import {
+  QUOTE_NEEDS,
+  QUOTE_SIZES,
+  QuoteNeed,
+  QuoteSize,
+  normalizePhone,
+  quoteSchema,
+} from "@/lib/quote";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
-const formSchema = z.object({
-  username: z
-    .string()
-    .min(2, "Name must be at least 2 characters")
-    .max(50, "Name must be less than 50 characters"),
-  email: z.string().email("Please enter a valid email address").min(2).max(50),
-  message: z
-    .string()
-    .min(10, "Message must be at least 10 characters")
-    .max(500, "Message must be less than 500 characters"),
-});
+const ERROR_TOAST_MESSAGE =
+  "Sorry, there was an error sending your message. Please try again.";
 
 const ContactMe = () => {
+  const [step, setStep] = useState<1 | 2 | 3 | "done">(1);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [need, setNeed] = useState<QuoteNeed | null>(null);
+  const [size, setSize] = useState<QuoteSize | null>(null);
+  const [phone, setPhone] = useState("");
+  const [submittedPhone, setSubmittedPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState<
-    "idle" | "success" | "error"
-  >("idle");
+  const [showErrorToast, setShowErrorToast] = useState(false);
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      username: "",
-      email: "",
-      message: "",
-    },
-  });
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleFormSubmit = async (values: z.infer<typeof formSchema>) => {
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const clearAdvanceTimer = () => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  };
+
+  const triggerErrorToast = () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setShowErrorToast(true);
+    toastTimerRef.current = setTimeout(() => {
+      setShowErrorToast(false);
+    }, 5000);
+  };
+
+  const handleSelectNeed = (selected: QuoteNeed) => {
+    clearAdvanceTimer();
+    setNeed(selected);
+    setDirection(1);
+    advanceTimerRef.current = setTimeout(() => {
+      setStep(2);
+    }, 250);
+  };
+
+  const handleSelectSize = (selected: QuoteSize) => {
+    clearAdvanceTimer();
+    setSize(selected);
+    setDirection(1);
+    advanceTimerRef.current = setTimeout(() => {
+      setStep(3);
+    }, 250);
+  };
+
+  const handleBack = () => {
+    clearAdvanceTimer();
+    setDirection(-1);
+    setPhoneError(null);
+    if (step === 2) setStep(1);
+    if (step === 3) setStep(2);
+  };
+
+  const handleQuoteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setPhoneError(null);
+
+    const parsed = quoteSchema.safeParse({ need, size, phone });
+    if (!parsed.success) {
+      setPhoneError(parsed.error.issues[0]?.message ?? "Invalid input");
+      return;
+    }
+
     setIsSubmitting(true);
-    setSubmitStatus("idle");
+    setShowErrorToast(false);
 
     try {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(parsed.data),
       });
 
       if (!res.ok) {
@@ -70,15 +115,22 @@ const ContactMe = () => {
         throw new Error(data.error ?? "Unknown error");
       }
 
-      setSubmitStatus("success");
-      form.reset();
+      setSubmittedPhone(parsed.data.phone);
+      setDirection(1);
+      setStep("done");
     } catch (error) {
       console.error(error);
-      setSubmitStatus("error");
+      triggerErrorToast();
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const currentStepNumber = step === "done" ? 3 : step;
+  const progressPercent = (currentStepNumber / 3) * 100;
+  const prefilledWhatsAppUrl = `https://wa.me/8801580320721?text=${encodeURIComponent(
+    `Hi Jobayer, I just requested a quote:\n• Need: ${need ?? ""}\n• Size: ${size ?? ""}\n• WhatsApp: +${submittedPhone || normalizePhone(phone)}`
+  )}`;
 
   return (
     <div className="w-full">
@@ -87,140 +139,190 @@ const ContactMe = () => {
       {/* Main content */}
       <div className="flex flex-col  lg:flex-row w-full lg:justify-between  ">
         {/* Left Section - Contact Form */}
-        <div className="w-full h-full lg:w-3/5 ">
-          <div className="bg-cardBg/60 backdrop-blur-none  p-8 border border-mutedGrey/50 shadow-2xl rounded-t-2xl lg:rounded-l-2xl lg:rounded-r-none">
-            <h3 className="text-2xl font-bold text-offWhite mb-2 flex items-center">
-              <FaCode className="mr-3 text-[#25D366]" />
-              Let&apos;s Build Your Online Store.
-            </h3>
-            <p className="text-lightGrey/70 text-sm mb-6">
-              Message me on WhatsApp - I reply within a few hours.
-            </p>
-
-            {/* Primary CTA — WhatsApp */}
-            <a
-              href="https://wa.me/8801580320721?text=Hi%20Jobayer%2C%20I%27d%20like%20to%20discuss%20a%20project."
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-3 w-full py-3.5 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-white font-semibold text-base transition-all duration-300 hover:scale-[1.02] shadow-lg hover:shadow-[#25D366]/30 mb-6"
-            >
-              <FaWhatsapp className="text-xl" />
-              Chat on WhatsApp
-            </a>
-
-            {/* Divider */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="flex-1 h-px bg-mutedGrey/50" />
-              <span className="text-lightGrey/50 text-xs">or send a message</span>
-              <div className="flex-1 h-px bg-mutedGrey/50" />
-            </div>
-            <Form {...form}>
-              <form
-                onSubmit={form.handleSubmit(handleFormSubmit)}
-                className="space-y-6"
-              >
-                {/* Name */}
-                <FormField
-                  control={form.control}
-                  name="username"
-                  render={({ field }) => (
-                    <FormItem className="space-y-1">
-                      <FormLabel className="text-lightGrey font-medium">
-                        Your Name *
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="Enter your full name"
-                          {...field}
+        <div className="w-full lg:w-1/2 flex">
+          <div className="w-full h-full flex flex-col justify-center bg-cardBg/60 backdrop-blur-none p-8 border border-mutedGrey/50 shadow-2xl rounded-t-2xl lg:rounded-l-2xl lg:rounded-r-none">
+            
+            {/* 3-Step Quote Wizard */}
+            <div className="mx-auto w-full max-w-md min-h-67 flex flex-col justify-between">
+              {step !== "done" ? (
+                <>
+                  {/* Step Header & Progress */}
+                  <div className="mb-5">
+                    <div className="flex items-center justify-between text-xs font-semibold tracking-wider text-lightGrey/70 mb-2">
+                      <span>STEP {step} OF 3</span>
+                      {step > 1 && (
+                        <button
+                          type="button"
+                          onClick={handleBack}
                           disabled={isSubmitting}
-                          className="bg-mutedGrey/50 border-none  rounded-lg text-offWhite  h-11 px-4 transition-all duration-300 focus:border-classicGold  focus-visible:ring-2 focus-visible:ring-classicGold/20"
-                        />
-                      </FormControl>
-                      <FormMessage className="text-red-400 text-xs" />
-                    </FormItem>
-                  )}
-                />
+                          className="inline-flex items-center gap-1 text-lightGrey/70 hover:text-classicGold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          Back
+                        </button>
+                      )}
+                    </div>
+                    <div className="w-full h-1.5 bg-mutedGrey rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-classicGold rounded-full transition-all duration-300"
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
 
-                {/* Email */}
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem className="space-y-1">
-                      <FormLabel className="text-lightGrey font-medium">
-                        Your Email *
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          type="email"
-                          placeholder="Enter your email address"
-                          {...field}
+                  {/* Animated Step Body */}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {step === 1 && (
+                      <motion.div
+                        key="step-1"
+                        initial={{ opacity: 0, x: direction * 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: direction * -20 }}
+                        transition={{ duration: 0.2 }}
+                        className="flex-1 flex flex-col justify-center"
+                      >
+                        <h4 className="text-xl sm:text-2xl font-bold text-offWhite mb-5">
+                          What do you need?
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          {QUOTE_NEEDS.map((option) => {
+                            const selected = need === option;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                onClick={() => handleSelectNeed(option)}
+                                className={cn(
+                                  "px-4 py-3 rounded-lg border text-sm font-semibold transition-all duration-200 cursor-pointer",
+                                  selected
+                                    ? "bg-classicGold text-richBlack border-classicGold shadow-md shadow-classicGold/20"
+                                    : "bg-mutedGrey/50 text-offWhite border-mutedGrey hover:border-classicGold/60"
+                                )}
+                              >
+                                {option}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+
+                    {step === 2 && (
+                      <motion.div
+                        key="step-2"
+                        initial={{ opacity: 0, x: direction * 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: direction * -20 }}
+                        transition={{ duration: 0.2 }}
+                        className="flex-1 flex flex-col justify-center"
+                      >
+                        <h4 className="text-xl sm:text-2xl font-bold text-offWhite mb-5">
+                          How big is the project?
+                        </h4>
+                        <div className="grid grid-cols-3 gap-3">
+                          {QUOTE_SIZES.map((option) => {
+                            const selected = size === option;
+                            return (
+                              <button
+                                key={option}
+                                type="button"
+                                onClick={() => handleSelectSize(option)}
+                                className={cn(
+                                  "px-4 py-3 rounded-lg border text-sm font-semibold transition-all duration-200 cursor-pointer",
+                                  selected
+                                    ? "bg-classicGold text-richBlack border-classicGold shadow-md shadow-classicGold/20"
+                                    : "bg-mutedGrey/50 text-offWhite border-mutedGrey hover:border-classicGold/60"
+                                )}
+                              >
+                                {option}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+
+                    {step === 3 && (
+                      <motion.form
+                        key="step-3"
+                        onSubmit={handleQuoteSubmit}
+                        initial={{ opacity: 0, x: direction * 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: direction * -20 }}
+                        transition={{ duration: 0.2 }}
+                        className="flex-1 flex flex-col justify-center space-y-4"
+                      >
+                        <h4 className="text-xl sm:text-2xl font-bold text-offWhite">
+                          What&apos;s your WhatsApp number?
+                        </h4>
+                        <div>
+                          <Input
+                            type="tel"
+                            placeholder="01XXXXXXXXX"
+                            value={phone}
+                            onChange={(e) => {
+                              setPhone(e.target.value);
+                              if (phoneError) setPhoneError(null);
+                            }}
+                            disabled={isSubmitting}
+                            autoFocus
+                            className="bg-mutedGrey/50 border-none rounded-lg text-offWhite h-11 px-4 transition-all duration-300 focus-visible:ring-2 focus-visible:ring-classicGold/40"
+                          />
+                          {phoneError && (
+                            <p className="text-red-400 text-xs mt-1.5">
+                              {phoneError}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          type="submit"
                           disabled={isSubmitting}
-                          className="bg-mutedGrey/50 border-none  rounded-lg text-offWhite  h-11 px-4 transition-all duration-300 focus:border-classicGold  focus-visible:ring-2 focus-visible:ring-classicGold/20"
-                        />
-                      </FormControl>
-                      <FormMessage className="text-red-400 text-xs" />
-                    </FormItem>
-                  )}
-                />
-
-
-                {/* Message */}
-                <FormField
-                  control={form.control}
-                  name="message"
-                  render={({ field }) => (
-                    <FormItem className="space-y-1">
-                      <FormLabel className="text-lightGrey font-medium">
-                        Your Message *
-                      </FormLabel>
-                      <FormControl>
-                        <textarea
-                          placeholder="Tell me about your project or inquiry..."
-                          rows={3}
-                          {...field}
-                          disabled={isSubmitting}
-                          className="w-full bg-mutedGrey/50 border border-darkGrey rounded-lg text-offWhite placeholder-lightGrey/60 p-4 resize-none transition-all duration-300 focus:border-classicGold focus:bg-mutedGrey hover:border-lightGrey/40 focus-visible:ring-2 focus-visible:ring-classicGold/20"
-                        />
-                      </FormControl>
-                      <FormMessage className="text-red-400 text-xs" />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Submit Button */}
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full hover:cursor-pointer bg-linear-to-r from-classicGold to-yellow-600 hover:from-yellow-600 hover:to-classicGold text-richBlack px-8 py-4 rounded-lg font-semibold text-lg transition-all duration-300 transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none shadow-lg hover:shadow-xl hover:shadow-classicGold/20"
+                          className="w-full hover:cursor-pointer bg-linear-to-r from-classicGold to-yellow-600 hover:from-yellow-600 hover:to-classicGold text-richBlack px-6 py-3 h-11 rounded-lg font-semibold text-base transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-classicGold/20"
+                        >
+                          {isSubmitting ? (
+                            <span className="flex items-center justify-center">
+                              <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-richBlack mr-2.5" />
+                              Sending...
+                            </span>
+                          ) : (
+                            "Get My Free Quote"
+                          )}
+                        </Button>
+                      </motion.form>
+                    )}
+                  </AnimatePresence>
+                </>
+              ) : (
+                <motion.div
+                  key="step-done"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.25 }}
+                  className="flex-1 flex flex-col items-center justify-center text-center py-4 space-y-5"
                 >
-                  {isSubmitting ? (
-                    <div className="flex items-center justify-center">
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-richBlack mr-3"></div>
-                      Sending...
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-center">
-                      <FaPaperPlane className="mr-3" />
-                      Send Message
-                    </div>
-                  )}
-                </Button>
-              </form>
-            </Form>
+                  <CheckCircle2 className="w-12 h-12 text-[#25D366]" />
+                  <h4 className="text-xl sm:text-2xl font-bold text-offWhite">
+                    Done! Quote on its way.
+                  </h4>
+                  <a
+                    href={prefilledWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2.5 w-full py-3 px-5 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-white font-semibold text-base transition-all duration-300 hover:scale-[1.02] shadow-lg hover:shadow-[#25D366]/30"
+                  >
+                    <FaWhatsapp className="text-xl" />
+                    Message on WhatsApp
+                  </a>
+                </motion.div>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Right Section - Contact Info */}
-        <div className="w-full   lg:w-2/5 ">
+        <div className="w-full   lg:w-1/2 ">
           <div className="bg-cardBg h-full  p-8 border border-mutedGrey/30 lg:rounded-r-2xl lg:rounded-l-none rounded-b-2xl">
-            {/* Availability Badge */}
-            <div className="flex justify-center mb-6">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-green-500/10 border border-green-500/30 text-green-400">
-                <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                Taking new projects - 2 slots open
-              </span>
-            </div>
+
 
             <h3 className="text-2xl font-bold text-offWhite mb-8 text-center">
               Let&apos;s Connect
@@ -305,18 +407,29 @@ const ContactMe = () => {
           </div>
         </div>
       </div>
-      {/* Status Messages */}
-      {submitStatus === "success" && (
-        <div className="mt-8 p-4 bg-classicGold/20 border border-classicGold rounded-lg text-classicGold text-center animate-fade-in">
-          <FaPaperPlane className="inline mr-2" />
-          Thank you! Your message has been sent successfully.
-        </div>
-      )}
-      {submitStatus === "error" && (
-        <div className="mt-8 p-4 bg-red-500/20 border border-red-500 rounded-lg text-red-400 text-center animate-fade-in">
-          Sorry, there was an error sending your message. Please try again.
-        </div>
-      )}
+      {/* Top-Right Error Toast */}
+      <AnimatePresence>
+        {showErrorToast && (
+          <motion.div
+            role="alert"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2 }}
+            className="fixed top-6 right-6 z-50 max-w-sm flex items-start gap-3 p-4 rounded-lg bg-cardBg border border-red-500 text-red-400 shadow-2xl"
+          >
+            <span className="text-sm">{ERROR_TOAST_MESSAGE}</span>
+            <button
+              type="button"
+              onClick={() => setShowErrorToast(false)}
+              aria-label="Dismiss error"
+              className="text-red-400/70 hover:text-red-300 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
